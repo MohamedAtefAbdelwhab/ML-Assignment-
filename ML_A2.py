@@ -205,11 +205,47 @@ class NeuralNetwork:
 
         return A
 
-    def backward(self, y_true):
-        pass
 
-    def update_parameters(self, learning_rate):
-        pass
+def backward(self, y_true):
+    y_true = np.asarray(y_true, dtype=np.float64)
+
+    if y_true.ndim == 1:
+        y_true = y_true.reshape(-1, 1)
+
+    m = y_true.shape[0]
+
+    if not self.activations or not self.z_values:
+        raise ValueError("Run forward() before backward()")
+
+    if self.activations[-1].shape != y_true.shape:
+        raise ValueError("y_true shape does not match predictions")
+
+    self.dweights = [None] * len(self.weights)
+    self.dbiases = [None] * len(self.biases)
+
+    dZ = self.activations[-1] - y_true
+
+    for i in reversed(range(len(self.weights))):
+
+        A_prev = self.activations[i]
+
+        self.dweights[i] = (A_prev.T @ dZ) / m
+        self.dbiases[i] = np.mean(dZ, axis=0, keepdims=True)
+
+        if i > 0:
+            dA = dZ @ self.weights[i].T
+
+            if self.hidden_activation == "relu":
+                dZ = dA * (self.z_values[i - 1] > 0)
+            else:
+                A_hidden = self.activations[i]
+                dZ = dA * A_hidden * (1 - A_hidden)
+
+
+def update_parameters(self, learning_rate):
+    for i in range(len(self.weights)):
+        self.weights[i] -= learning_rate * self.dweights[i]
+        self.biases[i] -= learning_rate * self.dbiases[i]
 
 
 if __name__ == "__main__":
