@@ -4,12 +4,20 @@ IMG_SIZE = 28
 
 
 def load_raw_mnist():
-    from sklearn.datasets import fetch_openml
-    data = fetch_openml("mnist_784", version=1, as_frame=False, parser="auto")
-    images = data.data.reshape(-1, IMG_SIZE, IMG_SIZE).astype(np.uint8)
-    labels = data.target.astype(int)
-    return images, labels
+    from pathlib import Path
 
+    data_dir = Path(__file__).resolve().parent / "data" / "mnist"
+    train_images = np.fromfile(data_dir / "train-images.idx3-ubyte", dtype=np.uint8)[16:]
+    train_labels = np.fromfile(data_dir / "train-labels.idx1-ubyte", dtype=np.uint8)[8:]
+    test_images = np.fromfile(data_dir / "t10k-images.idx3-ubyte", dtype=np.uint8)[16:]
+    test_labels = np.fromfile(data_dir / "t10k-labels.idx1-ubyte", dtype=np.uint8)[8:]
+
+    images = np.concatenate((
+        train_images.reshape(-1, IMG_SIZE, IMG_SIZE),
+        test_images.reshape(-1, IMG_SIZE, IMG_SIZE),
+    ))
+    labels = np.concatenate((train_labels, test_labels))
+    return images, labels
 
 def filter_two_classes(images, labels, class_a=0, class_b=1):
     # keep only the two digits, relabel as 0/1
@@ -70,6 +78,158 @@ def load_data(class_a=0, class_b=1, seed=42, verbose=True):
     return train, val, test
 
 
+import numpy as np
+
+
+class NeuralNetwork:
+
+    def __init__(
+            self,
+            input_size,
+            hidden_layers,
+            output_size,
+            hidden_activation="relu"
+    ):
+
+        self.input_size = input_size
+        self.hidden_layers = hidden_layers
+        self.output_size = output_size
+
+        if input_size <= 0 or output_size != 1:
+            raise ValueError("Input and output sizes must be valid")
+
+        if not hidden_layers or any(n <= 0 for n in hidden_layers):
+            raise ValueError("Hidden layers must contain positive neuron counts")
+
+        hidden_activation = hidden_activation.lower()
+
+        if hidden_activation not in ["relu", "sigmoid"]:
+            raise ValueError("Activation must be relu or sigmoid")
+
+        self.hidden_activation = hidden_activation
+
+        self.activation_functions = {
+            "relu": self.relu,
+            "sigmoid": self.sigmoid
+        }
+
+        self.activation = self.activation_functions[
+            self.hidden_activation
+        ]
+
+        self.weights = []
+        self.biases = []
+
+        self.activations = []
+        self.z_values = []
+
+        self.initialize_parameters()
+
+    def relu(self, Z):
+        return np.maximum(0, Z)
+
+    def sigmoid(self, Z):
+        Z = np.clip(Z, -500, 500)
+        return 1 / (1 + np.exp(-Z))
+
+    def softmax(self, Z):
+        Z =Z -np.max(Z, axis=1, keepdims=True)
+        exp_Z = np.exp(Z)
+        return exp_Z / np.sum(exp_Z, axis=1, keepdims=True)
+
+    def initialize_parameters(self):
+
+        layer_sizes = (
+                [self.input_size] +
+                self.hidden_layers +
+                [self.output_size]
+        )
+
+        self.weights = []
+        self.biases = []
+
+        for i in range(len(layer_sizes) - 1):
+
+            fan_in = layer_sizes[i]
+            fan_out = layer_sizes[i + 1]
+
+            if i < len(layer_sizes) - 2:
+
+                if self.hidden_activation == "relu":
+
+                    W = np.random.randn(fan_in, fan_out) * np.sqrt(2 / fan_in)
+
+                else:
+
+                    W = np.random.randn(fan_in, fan_out ) * np.sqrt(2 / (fan_in + fan_out))
+
+            else:
+
+                W = np.random.randn(
+                    fan_in, fan_out
+                ) * np.sqrt(2 / fan_in)
+
+            b = np.zeros((1, fan_out))
+
+            self.weights.append(W)
+            self.biases.append(b)
+
+    def forward(self, X):
+
+        X = np.asarray(X, dtype=np.float64)
+
+        if X.ndim == 1:
+            X = X.reshape(1, -1)
+
+        if X.shape[1] != self.input_size:
+            raise ValueError("Input shape does not match input_size")
+
+        A = X
+
+        self.activations = [A]
+        self.z_values = []
+
+        for i in range(len(self.weights)):
+
+            Z = A @ self.weights[i] + self.biases[i]
+
+            self.z_values.append(Z)
+
+            if i == len(self.weights) - 1:
+                A = self.sigmoid(Z)
+
+            else:
+                A = self.activation(Z)
+
+            self.activations.append(A)
+
+        return A
+
+    def backward(self, y_true):
+        pass
+
+    def update_parameters(self, learning_rate):
+        pass
+
+
 if __name__ == "__main__":
     (X_train, y_train), (X_val, y_val), (X_test, y_test) = load_data()
+
     print("Input size:", X_train.shape[1])
+
+    nn = NeuralNetwork(
+        input_size=X_train.shape[1],
+        hidden_layers=[128, 64],
+        output_size=1,
+        hidden_activation="relu"
+    )
+
+    predictions = nn.forward(X_train)
+
+    print("Predictions shape:", predictions.shape)
+
+
+
+
+
+
